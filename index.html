@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Records — Speedrun Leaderboards</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0d0f;--bg2:#131316;--bg3:#1a1a1e;
+  --border:#2a2a30;--border2:#3a3a42;
+  --text:#e8e8f0;--muted:#6a6a7a;
+  --accent:#c8f542;--red:#f87171;
+  --gold:#fbbf24;--silver:#94a3b8;--bronze:#cd7f32;--green:#4ade80;
+}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;font-size:14px;min-height:100vh}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;font-family:'Syne',sans-serif}
+input,select,textarea{font-family:'Syne',sans-serif}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* NAV */
+nav{background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:54px;position:sticky;top:0;z-index:100}
+.logo{font-size:19px;font-weight:700;letter-spacing:-0.5px;color:var(--accent);cursor:pointer;user-select:none}
+.logo span{color:var(--text)}
+.nav-center{display:flex;gap:2px}
+.nav-btn{background:none;border:none;color:var(--muted);padding:7px 14px;border-radius:6px;font-size:13px;font-weight:500;transition:all .15s}
+.nav-btn:hover{color:var(--text);background:var(--bg3)}
+.nav-btn.active{color:var(--text)}
+.nav-right{display:flex;align-items:center;gap:8px}
+.btn{background:none;border:1px solid var(--border2);color:var(--text);padding:7px 16px;border-radius:7px;font-size:13px;font-weight:500;transition:all .15s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-accent{background:var(--accent);color:#0d0d0f;border-color:var(--accent);font-weight:700}
+.btn-accent:hover{background:#d4f75a;border-color:#d4f75a;color:#0d0d0f}
+.btn-sm{padding:5px 12px;font-size:12px}
+.btn-danger{border-color:#3d1414;color:var(--red)}
+.btn-danger:hover{background:#1f0a0a;border-color:var(--red)}
+.btn-success{border-color:#143d14;color:var(--green)}
+.btn-success:hover{background:#0a1f0a;border-color:var(--green)}
+
+/* ANNOUNCEMENT BANNER */
+#announce-banner{display:none;background:#1a1500;border-bottom:1px solid #3d3000;padding:10px 28px;position:sticky;top:54px;z-index:99}
+#announce-banner.show{display:flex;align-items:flex-start;gap:12px}
+.announce-icon{font-size:15px;flex-shrink:0;margin-top:1px}
+.announce-body{flex:1;min-width:0}
+.announce-title{font-size:13px;font-weight:700;color:var(--gold);margin-bottom:2px}
+.announce-msg{font-size:13px;color:#d4b86a;line-height:1.4}
+.announce-dismiss{background:none;border:none;color:var(--muted);font-size:18px;line-height:1;padding:0;flex-shrink:0;margin-top:-1px}
+.announce-dismiss:hover{color:var(--text)}
+
+/* VIEWS */
+.view{display:none;padding:36px 28px;max-width:1140px;margin:0 auto}
+.view.active{display:block}
+
+/* HERO */
+.hero{text-align:center;padding:56px 0 44px}
+.hero h1{font-size:46px;font-weight:700;letter-spacing:-1.5px;line-height:1.05;margin-bottom:14px}
+.hero h1 em{color:var(--accent);font-style:normal}
+.hero p{color:var(--muted);font-size:16px;margin-bottom:30px}
+.hero-btns{display:flex;gap:10px;justify-content:center}
+
+/* STATS BAR */
+.stats-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:44px}
+.stat-cell{background:var(--bg2);padding:20px;text-align:center}
+.stat-cell .num{font-size:28px;font-weight:700;color:var(--accent);font-family:'IBM Plex Mono',monospace;line-height:1}
+.stat-cell .lbl{font-size:12px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.4px}
+
+/* SECTION */
+.sec-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.sec-header h2{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+
+/* GAMES GRID */
+.games-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:48px}
+.game-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;cursor:pointer;transition:all .18s}
+.game-card:hover{border-color:var(--border2);transform:translateY(-3px)}
+.game-thumb{height:120px;background:var(--bg3);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.game-thumb img{width:100%;height:100%;object-fit:cover}
+.game-thumb .no-thumb{font-size:13px;color:var(--muted);font-weight:500}
+.game-info{padding:12px 14px}
+.game-info h3{font-size:14px;font-weight:700;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-info p{font-size:12px;color:var(--muted)}
+.games-empty{grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--muted)}
+.games-empty p{margin-bottom:16px;font-size:15px}
+
+/* RUNS TABLE */
+.table-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:44px}
+.t-head,.t-row{display:grid;align-items:center;padding:11px 18px;gap:12px}
+.t-head{grid-template-columns:40px 1fr 130px 110px 90px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+.t-row{grid-template-columns:40px 1fr 130px 110px 90px;border-bottom:1px solid var(--border);transition:background .1s;cursor:pointer}
+.t-row:last-child{border-bottom:none}
+.t-row:hover{background:var(--bg3)}
+.t-empty{padding:40px;text-align:center;color:var(--muted);font-size:14px}
+.rank{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;text-align:center}
+.rank.p1{color:var(--gold)}.rank.p2{color:var(--silver)}.rank.p3{color:var(--bronze)}
+.runner-cell{display:flex;align-items:center;gap:9px;min-width:0}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--bg3);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;color:var(--muted)}
+.runner-name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.runner-sub{font-size:11px;color:var(--muted)}
+.mono{font-family:'IBM Plex Mono',monospace}
+.run-time{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--accent);font-weight:500}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;font-family:'IBM Plex Mono',monospace;white-space:nowrap}
+.badge-v{background:#0a1f0a;color:var(--green);border:1px solid #143d14}
+.badge-p{background:#2a1f00;color:var(--gold);border:1px solid #3d2e00}
+.badge-r{background:#1f0a0a;color:var(--red);border:1px solid #3d1414}
+.badge-cat{background:var(--bg3);color:var(--muted);border:1px solid var(--border)}
+
+/* GAME PAGE */
+.game-header{display:flex;align-items:flex-start;gap:22px;margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid var(--border)}
+.game-cover{width:90px;height:90px;border-radius:12px;background:var(--bg3);border:1px solid var(--border2);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.game-cover img{width:100%;height:100%;object-fit:cover}
+.game-cover .no-thumb{font-size:11px;color:var(--muted);text-align:center;padding:8px}
+.game-meta h1{font-size:28px;font-weight:700;letter-spacing:-.5px;margin-bottom:6px}
+.game-meta p{color:var(--muted);font-size:14px;margin-bottom:10px}
+.game-tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:3px 9px;font-size:12px;color:var(--muted)}
+.cats{display:flex;gap:7px;margin-bottom:22px;flex-wrap:wrap}
+.cat-btn{background:var(--bg2);border:1px solid var(--border);color:var(--muted);padding:7px 16px;border-radius:7px;font-size:13px;transition:all .15s}
+.cat-btn:hover,.cat-btn.active{background:var(--bg3);border-color:var(--accent);color:var(--accent)}
+.lb-head{grid-template-columns:44px 1fr 110px 80px !important}
+.lb-row{grid-template-columns:44px 1fr 110px 80px !important;cursor:pointer}
+
+/* RUN PAGE */
+.run-page-layout{display:grid;grid-template-columns:1fr 360px;gap:28px;align-items:start}
+.run-info-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px}
+.run-info-card h1{font-size:22px;font-weight:700;margin-bottom:4px}
+.run-info-card .run-sub{color:var(--muted);font-size:14px;margin-bottom:20px}
+.run-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.run-stat{background:var(--bg3);border-radius:8px;padding:14px 16px}
+.run-stat .rs-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.run-stat .rs-val{font-size:18px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--accent)}
+.run-stat .rs-val.normal{color:var(--text);font-family:'Syne',sans-serif;font-size:15px}
+.run-notes{background:var(--bg3);border-radius:8px;padding:14px 16px;font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:20px}
+.yt-embed-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;position:sticky;top:80px}
+.yt-embed-card .yt-label{padding:14px 16px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.yt-label-dot{width:8px;height:8px;border-radius:50%;background:var(--red)}
+.yt-embed-card iframe{width:100%;aspect-ratio:16/9;border:none;display:block}
+.yt-no-video{padding:32px;text-align:center;color:var(--muted);font-size:13px}
+
+/* SUBMIT FORM */
+.form-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:30px;max-width:560px;margin:0 auto}
+.form-card h2{font-size:20px;font-weight:700;margin-bottom:5px}
+.form-card .sub{color:var(--muted);font-size:14px;margin-bottom:28px}
+.fgroup{margin-bottom:20px}
+.fgroup label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:7px}
+.fgroup input,.fgroup select,.fgroup textarea{width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:10px 14px;border-radius:8px;font-size:14px;outline:none;transition:border-color .15s}
+.fgroup input:focus,.fgroup select:focus,.fgroup textarea:focus{border-color:var(--accent)}
+.fgroup select option{background:var(--bg3)}
+.fgroup textarea{resize:vertical;min-height:85px;line-height:1.5}
+.time-row{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:6px;align-items:center}
+.time-sep-txt{color:var(--muted);font-size:18px;font-weight:700;text-align:center}
+.yt-preview{display:none;margin-top:8px;background:var(--bg3);border:1px solid #3d1414;border-radius:7px;padding:10px 13px;font-size:13px;align-items:center;gap:10px;color:var(--muted)}
+.yt-preview.show{display:flex}
+.yt-dot{width:8px;height:8px;border-radius:50%;background:var(--red);flex-shrink:0}
+.required{color:var(--red);margin-left:3px}
+.success-box{display:none;text-align:center;padding:48px 20px}
+.success-box.show{display:block}
+.success-icon{font-size:52px;margin-bottom:18px}
+.success-box h3{font-size:20px;font-weight:700;margin-bottom:8px}
+.success-box p{color:var(--muted);margin-bottom:22px}
+
+/* MOD PANEL */
+.mod-tabs{display:flex;gap:6px;margin-bottom:24px;border-bottom:1px solid var(--border)}
+.mod-tab{background:none;border:none;color:var(--muted);padding:10px 16px;font-size:13px;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s}
+.mod-tab:hover{color:var(--text)}
+.mod-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.mod-section{display:none}
+.mod-section.active{display:block}
+.mod-card{background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.mod-run-item{padding:16px 18px;border-bottom:1px solid var(--border);display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center}
+.mod-run-item:last-child{border-bottom:none}
+.mod-run-item h4{font-size:14px;font-weight:700;margin-bottom:5px}
+.mod-run-item p{font-size:12px;color:var(--muted);margin-bottom:3px}
+.mod-actions{display:flex;gap:8px;flex-shrink:0}
+.mod-empty{padding:40px;text-align:center;color:var(--muted)}
+.yt-btn{color:var(--red);font-size:12px;display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.yt-btn:hover{color:#fca5a5}
+
+/* ADD GAME */
+.thumb-upload-area{border:2px dashed var(--border2);border-radius:10px;padding:32px;text-align:center;cursor:pointer;transition:all .15s;position:relative}
+.thumb-upload-area:hover{border-color:var(--accent)}
+.thumb-preview{width:100%;height:140px;object-fit:cover;border-radius:8px;margin-top:12px;display:none}
+.thumb-preview.show{display:block}
+
+/* OVERLAYS */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:200;display:none;align-items:flex-start;justify-content:center;padding-top:90px;overflow-y:auto}
+.overlay.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:14px;padding:30px;width:380px;max-width:calc(100vw - 32px);margin:auto}
+.modal h3{font-size:18px;font-weight:700;margin-bottom:20px}
+.auth-tabs{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:22px}
+.auth-tab{flex:1;background:none;border:none;color:var(--muted);padding:9px;font-size:13px;font-weight:700;transition:all .15s}
+.auth-tab.active{background:var(--bg3);color:var(--text)}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--bg2);border:1px solid var(--border2);border-radius:9px;padding:14px 18px;font-size:14px;z-index:999;transform:translateY(100px);opacity:0;transition:all .3s;max-width:340px;pointer-events:none}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-color:#143d14;color:var(--green)}
+.toast.error{border-color:#3d1414;color:var(--red)}
+
+/* LOADING */
+.spinner{width:22px;height:22px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-state{padding:48px;text-align:center;color:var(--muted)}
+
+/* PROFILE */
+.profile-header{display:flex;align-items:center;gap:20px;margin-bottom:30px;padding-bottom:24px;border-bottom:1px solid var(--border)}
+.avatar-lg{width:64px;height:64px;border-radius:50%;background:var(--bg3);border:2px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex-shrink:0;color:var(--muted)}
+.profile-meta h1{font-size:24px;font-weight:700;margin-bottom:4px}
+.profile-meta p{color:var(--muted);font-size:13px;margin-bottom:10px}
+.pstats{display:flex;gap:28px}
+.pstat .n{font-size:22px;font-weight:700;font-family:'IBM Plex Mono',monospace;color:var(--accent)}
+.pstat .l{font-size:12px;color:var(--muted)}
+
+@media(max-width:860px){
+  .run-page-layout{grid-template-columns:1fr}
+  .yt-embed-card{position:static}
+}
+@media(max-width:640px){
+  nav{padding:0 16px}
+  .view{padding:24px 16px}
+  .stats-bar{grid-template-columns:repeat(2,1fr)}
+  .hero h1{font-size:32px}
+  #announce-banner{top:54px;padding:10px 16px}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo" onclick="showView('home')">REC<span>ords</span></div>
+  <div class="nav-center">
+    <button class="nav-btn active" id="nb-home" onclick="showView('home')">Games</button>
+    <button class="nav-btn" id="nb-submit" onclick="requireAuth(()=>showView('submit'))">Submit Run</button>
+    <button class="nav-btn" id="nb-mod" style="display:none" onclick="showView('mod')">Moderation</button>
+  </div>
+  <div class="nav-right" id="nav-right">
+    <button class="btn" onclick="openAuth('signin')">Sign In</button>
+    <button class="btn btn-accent" onclick="openAuth('register')">Register</button>
+  </div>
+</nav>
+
+<!-- ANNOUNCEMENT BANNER -->
+<div id="announce-banner">
+  <div class="announce-icon">📢</div>
+  <div class="announce-body">
+    <div class="announce-title" id="announce-title"></div>
+    <div class="announce-msg" id="announce-msg"></div>
+  </div>
+  <button class="announce-dismiss" onclick="dismissBanner()" title="Dismiss">×</button>
+</div>
+
+<!-- HOME -->
+<div class="view active" id="view-home">
+  <div class="hero">
+    <h1>Track every <em>record.</em><br>Prove every run.</h1>
+    <p>Community leaderboards with verified video proof — for any game.</p>
+    <div class="hero-btns">
+      <button class="btn btn-accent" onclick="requireAuth(()=>showView('submit'))">Submit a Run</button>
+      <button class="btn" onclick="document.getElementById('games-section').scrollIntoView({behavior:'smooth'})">Browse Games</button>
+    </div>
+  </div>
+  <div class="stats-bar">
+    <div class="stat-cell"><div class="num" id="stat-runs">—</div><div class="lbl">Verified Runs</div></div>
+    <div class="stat-cell"><div class="num" id="stat-games">—</div><div class="lbl">Games</div></div>
+    <div class="stat-cell"><div class="num" id="stat-runners">—</div><div class="lbl">Runners</div></div>
+    <div class="stat-cell"><div class="num" id="stat-pending">—</div><div class="lbl">Pending Review</div></div>
+  </div>
+  <div id="games-section">
+    <div class="sec-header"><h2>Games</h2></div>
+    <div class="games-grid" id="home-games"><div class="loading-state"><div class="spinner"></div></div></div>
+  </div>
+  <div class="sec-header"><h2>Latest Verified Runs</h2></div>
+  <div class="table-wrap">
+    <div class="t-head"><div>#</div><div>Runner / Game</div><div>Category</div><div>Time</div><div>Status</div></div>
+    <div id="home-runs"><div class="t-empty"><div class="spinner" style="margin-bottom:12px"></div>Loading…</div></div>
+  </div>
+</div>
+
+<!-- GAME PAGE -->
+<div class="view" id="view-game">
+  <div id="game-page-content"><div class="loading-state"><div class="spinner"></div></div></div>
+</div>
+
+<!-- RUN PAGE -->
+<div class="view" id="view-run">
+  <div id="run-page-content"><div class="loading-state"><div class="spinner"></div></div></div>
+</div>
+
+<!-- SUBMIT -->
+<div class="view" id="view-submit">
+  <div class="form-card">
+    <h2>Submit a Run</h2>
+    <p class="sub">All runs require a YouTube video link as proof of completion. Runs are reviewed by moderators before appearing on the leaderboard.</p>
+    <div id="submit-form-inner">
+      <div class="fgroup">
+        <label>Game<span class="required">*</span></label>
+        <select id="f-game" onchange="loadCatsForSubmit()"><option value="">Select a game…</option></select>
+      </div>
+      <div class="fgroup">
+        <label>Category<span class="required">*</span></label>
+        <select id="f-cat"><option value="">Select category…</option></select>
+      </div>
+      <div class="fgroup">
+        <label>Time</label>
+        <div class="time-row">
+          <input type="number" id="t-h" placeholder="HH" min="0" max="99">
+          <span class="time-sep-txt">:</span>
+          <input type="number" id="t-m" placeholder="MM" min="0" max="59">
+          <span class="time-sep-txt">:</span>
+          <input type="number" id="t-s" placeholder="SS.ms" min="0" step="0.001">
+        </div>
+      </div>
+      <div class="fgroup">
+        <label>YouTube Video Link<span class="required">*</span></label>
+        <input type="url" id="f-yt" placeholder="https://youtube.com/watch?v=…" oninput="previewYT(this.value)">
+        <div class="yt-preview" id="yt-prev"><div class="yt-dot"></div><span id="yt-prev-txt">YouTube link detected</span></div>
+      </div>
+      <div class="fgroup">
+        <label>Notes (optional)</label>
+        <textarea id="f-notes" placeholder="Route info, version, mods used, etc."></textarea>
+      </div>
+      <button class="btn btn-accent" style="width:100%;padding:12px;font-size:15px" onclick="submitRun()">Submit Run for Review</button>
+    </div>
+    <div class="success-box" id="submit-success">
+      <div class="success-icon">✅</div>
+      <h3>Run Submitted!</h3>
+      <p>Your run is now pending moderator review. You'll see it appear once it's approved.</p>
+      <button class="btn btn-accent" onclick="resetSubmit()">Submit Another</button>
+    </div>
+  </div>
+</div>
+
+<!-- MOD PANEL -->
+<div class="view" id="view-mod">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+    <h1 style="font-size:22px;font-weight:700">Moderation</h1>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="openAnnounceModal()">📢 Post Announcement</button>
+      <button class="btn btn-accent btn-sm" onclick="openAddGame()">+ Add Game</button>
+    </div>
+  </div>
+  <div class="mod-tabs">
+    <button class="mod-tab active" onclick="switchModTab('runs',this)">Pending Runs <span id="pending-count" style="font-family:'IBM Plex Mono',monospace;margin-left:4px"></span></button>
+    <button class="mod-tab" onclick="switchModTab('games',this)">Manage Games</button>
+    <button class="mod-tab" onclick="switchModTab('announcements',this)">Announcements</button>
+  </div>
+  <div class="mod-section active" id="mod-runs">
+    <div id="mod-runs-list"><div class="loading-state"><div class="spinner"></div></div></div>
+  </div>
+  <div class="mod-section" id="mod-games">
+    <div id="mod-games-list"><div class="loading-state"><div class="spinner"></div></div></div>
+  </div>
+  <div class="mod-section" id="mod-announcements">
+    <div id="mod-announce-list"><div class="loading-state"><div class="spinner"></div></div></div>
+  </div>
+</div>
+
+<!-- PROFILE -->
+<div class="view" id="view-profile">
+  <div id="profile-content"><div class="loading-state"><div class="spinner"></div></div></div>
+</div>
+
+<!-- AUTH MODAL -->
+<div class="overlay" id="auth-overlay" onclick="closeOverlay(event,'auth-overlay')">
+  <div class="modal">
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="at-signin" onclick="switchAuthTab('signin')">Sign In</button>
+      <button class="auth-tab" id="at-register" onclick="switchAuthTab('register')">Register</button>
+    </div>
+    <div id="auth-signin-form">
+      <div class="fgroup"><label>Email</label><input type="email" id="ai-email" placeholder="you@email.com"></div>
+      <div class="fgroup"><label>Password</label><input type="password" id="ai-pw" placeholder="••••••••" onkeydown="if(event.key==='Enter')doSignIn()"></div>
+      <button class="btn btn-accent" style="width:100%;padding:11px" onclick="doSignIn()">Sign In</button>
+    </div>
+    <div id="auth-register-form" style="display:none">
+      <div class="fgroup"><label>Username</label><input type="text" id="ar-name" placeholder="your_username"></div>
+      <div class="fgroup"><label>Email</label><input type="email" id="ar-email" placeholder="you@email.com"></div>
+      <div class="fgroup"><label>Password</label><input type="password" id="ar-pw" placeholder="min 6 characters" onkeydown="if(event.key==='Enter')doRegister()"></div>
+      <button class="btn btn-accent" style="width:100%;padding:11px" onclick="doRegister()">Create Account</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD GAME MODAL -->
+<div class="overlay" id="game-overlay" onclick="closeOverlay(event,'game-overlay')">
+  <div class="modal" style="width:460px">
+    <h3>Add Game</h3>
+    <div class="fgroup"><label>Game Name<span class="required">*</span></label><input type="text" id="ag-name" placeholder="e.g. Celeste"></div>
+    <div class="fgroup"><label>Description</label><input type="text" id="ag-desc" placeholder="Developer, year, genre…"></div>
+    <div class="fgroup">
+      <label>Thumbnail Image<span class="required">*</span></label>
+      <div class="thumb-upload-area" onclick="document.getElementById('ag-thumb-input').click()">
+        <input type="file" id="ag-thumb-input" accept="image/*" onchange="previewThumb(this)" style="position:absolute;inset:0;opacity:0;cursor:pointer;pointer-events:none">
+        <div id="ag-thumb-placeholder">
+          <p style="color:var(--muted);font-size:14px">Click to upload thumbnail</p>
+          <p style="color:var(--muted);font-size:12px;margin-top:4px">JPG, PNG, WebP · Recommended 400×300</p>
+        </div>
+        <img id="ag-thumb-preview" class="thumb-preview" alt="">
+      </div>
+    </div>
+    <div class="fgroup">
+      <label>Categories (one per line)<span class="required">*</span></label>
+      <textarea id="ag-cats" placeholder="Any%&#10;100%&#10;Glitchless" style="min-height:90px"></textarea>
+    </div>
+    <button class="btn btn-accent" style="width:100%;padding:11px;margin-top:4px" onclick="addGame()">Add Game</button>
+  </div>
+</div>
+
+<!-- ANNOUNCEMENT MODAL -->
+<div class="overlay" id="announce-overlay" onclick="closeOverlay(event,'announce-overlay')">
+  <div class="modal" style="width:480px">
+    <h3>Post Announcement</h3>
+    <div class="fgroup"><label>Title<span class="required">*</span></label><input type="text" id="an-title" placeholder="e.g. New category added!"></div>
+    <div class="fgroup"><label>Message<span class="required">*</span></label><textarea id="an-msg" placeholder="Announcement details…" style="min-height:100px"></textarea></div>
+    <div class="fgroup">
+      <label>Active</label>
+      <select id="an-active">
+        <option value="true">Yes — show on site</option>
+        <option value="false">No — save as draft</option>
+      </select>
+    </div>
+    <button class="btn btn-accent" style="width:100%;padding:11px;margin-top:4px" onclick="postAnnouncement()">Post Announcement</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://gkpdnqrvddgpfyderrif.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdrcGRucXJ2ZGRncGZ5ZGVycmlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NTU4OTgsImV4cCI6MjA5NjQzMTg5OH0.-uZRFaySmcqWo4MC9zqj4iuG121cxKWZ5VqluTUXfFU';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentUser = null, currentProfile = null, currentGameId = null, currentCatId = null;
+
+// ── INIT ──
+window.addEventListener('DOMContentLoaded', async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await handleSession(session);
+  sb.auth.onAuthStateChange(async (_, session) => {
+    if (session) await handleSession(session);
+    else handleSignOut();
+  });
+  loadHome();
+  loadAnnouncement();
+});
+
+async function handleSession(session) {
+  currentUser = session.user;
+  const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
+  currentProfile = data;
+  updateNavForUser();
+}
+function handleSignOut() { currentUser = null; currentProfile = null; updateNavForUser(); }
+function updateNavForUser() {
+  const nr = document.getElementById('nav-right');
+  const modBtn = document.getElementById('nb-mod');
+  if (currentUser && currentProfile) {
+    nr.innerHTML = `<button class="btn btn-sm" onclick="showProfile()">${escHtml(currentProfile.username)}</button>
+      <button class="btn btn-sm" onclick="doSignOut()">Sign Out</button>`;
+    modBtn.style.display = isMod() ? 'inline-flex' : 'none';
+  } else {
+    nr.innerHTML = `<button class="btn" onclick="openAuth('signin')">Sign In</button>
+      <button class="btn btn-accent" onclick="openAuth('register')">Register</button>`;
+    modBtn.style.display = 'none';
+  }
+}
+
+// ── ANNOUNCEMENT BANNER ──
+async function loadAnnouncement() {
+  const dismissed = sessionStorage.getItem('announce-dismissed');
+  const { data } = await sb.from('announcements').select('*').eq('active', true).order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (!data) return;
+  if (dismissed === data.id) return;
+  document.getElementById('announce-title').textContent = data.title;
+  document.getElementById('announce-msg').textContent = data.message;
+  document.getElementById('announce-banner').dataset.id = data.id;
+  document.getElementById('announce-banner').classList.add('show');
+}
+function dismissBanner() {
+  const id = document.getElementById('announce-banner').dataset.id;
+  if (id) sessionStorage.setItem('announce-dismissed', id);
+  document.getElementById('announce-banner').classList.remove('show');
+}
+
+// ── VIEW ROUTER ──
+function showView(v) {
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.getElementById('view-' + v).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  const map = { home:'nb-home', submit:'nb-submit', mod:'nb-mod', game:'nb-home', run:'nb-home', profile:null };
+  if (map[v]) document.getElementById(map[v])?.classList.add('active');
+  if (v === 'home') loadHome();
+  if (v === 'mod') loadMod();
+  if (v === 'submit') loadSubmitForm();
+}
+function requireAuth(cb) { if (currentUser) cb(); else openAuth('signin'); }
+
+// ── HOME ──
+async function loadHome() { loadGames(); loadStats(); loadRecentRuns(); }
+
+async function loadStats() {
+  const [a, b, c, d] = await Promise.all([
+    sb.from('runs').select('id', { count:'exact', head:true }).eq('status','verified'),
+    sb.from('games').select('id', { count:'exact', head:true }),
+    sb.from('profiles').select('id', { count:'exact', head:true }),
+    sb.from('runs').select('id', { count:'exact', head:true }).eq('status','pending'),
+  ]);
+  document.getElementById('stat-runs').textContent = (a.count??0).toLocaleString();
+  document.getElementById('stat-games').textContent = (b.count??0).toLocaleString();
+  document.getElementById('stat-runners').textContent = (c.count??0).toLocaleString();
+  document.getElementById('stat-pending').textContent = (d.count??0).toLocaleString();
+}
+
+async function loadGames() {
+  const { data: games } = await sb.from('games').select('*, categories(count), runs(count)').order('name');
+  const grid = document.getElementById('home-games');
+  if (!games || games.length === 0) {
+    grid.innerHTML = `<div class="games-empty"><p>No games yet.</p>${isMod()?'<button class="btn btn-accent btn-sm" onclick="showView(\'mod\')">Add the first game</button>':''}</div>`;
+    return;
+  }
+  grid.innerHTML = games.map(g => {
+    const rc = g.runs?.[0]?.count ?? 0, cc = g.categories?.[0]?.count ?? 0;
+    const thumb = g.thumbnail_url ? `<img src="${g.thumbnail_url}" alt="${escHtml(g.name)}" loading="lazy">` : `<span class="no-thumb">No Image</span>`;
+    return `<div class="game-card" onclick="showGamePage('${g.id}')">
+      <div class="game-thumb">${thumb}</div>
+      <div class="game-info"><h3>${escHtml(g.name)}</h3><p>${rc} run${rc!==1?'s':''} · ${cc} categor${cc!==1?'ies':'y'}</p></div>
+    </div>`;
+  }).join('');
+}
+
+async function loadRecentRuns() {
+  const { data: runs } = await sb.from('runs').select('*, profiles(username), games(name), categories(name)')
+    .eq('status','verified').order('submitted_at',{ascending:false}).limit(10);
+  const container = document.getElementById('home-runs');
+  if (!runs || runs.length === 0) { container.innerHTML = '<div class="t-empty">No verified runs yet.</div>'; return; }
+  container.innerHTML = runs.map((r, i) => {
+    const rc = i===0?'p1':i===1?'p2':i===2?'p3':'';
+    return `<div class="t-row" onclick="showRunPage('${r.id}')">
+      <div class="rank ${rc}">${i+1}</div>
+      <div class="runner-cell">
+        <div class="avatar">${(r.profiles?.username||'?')[0].toUpperCase()}</div>
+        <div><div class="runner-name">${escHtml(r.profiles?.username||'Unknown')}</div><div class="runner-sub">${escHtml(r.games?.name||'')}</div></div>
+      </div>
+      <div><span class="badge badge-cat">${escHtml(r.categories?.name||'')}</span></div>
+      <div class="run-time">${formatTime(r.time_ms)}</div>
+      <div><span class="badge badge-v">✓ verified</span></div>
+    </div>`;
+  }).join('');
+}
+
+// ── GAME PAGE ──
+async function showGamePage(gameId) {
+  currentGameId = gameId;
+  showView('game');
+  const content = document.getElementById('game-page-content');
+  content.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  const [{ data: game }, { data: cats }] = await Promise.all([
+    sb.from('games').select('*').eq('id', gameId).single(),
+    sb.from('categories').select('*').eq('game_id', gameId).order('name'),
+  ]);
+  if (!game) { content.innerHTML = '<div class="loading-state">Game not found.</div>'; return; }
+  const { count: runCount } = await sb.from('runs').select('id',{count:'exact',head:true}).eq('game_id',gameId).eq('status','verified');
+  const thumb = game.thumbnail_url ? `<img src="${game.thumbnail_url}" alt="${escHtml(game.name)}">` : `<span class="no-thumb">No Image</span>`;
+  content.innerHTML = `
+    <div class="game-header">
+      <div class="game-cover">${thumb}</div>
+      <div class="game-meta">
+        <h1>${escHtml(game.name)}</h1>
+        ${game.description?`<p>${escHtml(game.description)}</p>`:''}
+        <div class="game-tags"><span class="tag">${runCount??0} Runs</span><span class="tag">${cats?.length??0} Categories</span></div>
+      </div>
+      <button class="btn btn-accent" style="margin-left:auto;white-space:nowrap;align-self:flex-start" onclick="requireAuth(()=>showView('submit'))">Submit Run</button>
+    </div>
+    <div class="cats" id="game-cats">
+      ${cats?.map((c,i)=>`<button class="cat-btn${i===0?' active':''}" onclick="selectCat(this,'${c.id}')">${escHtml(c.name)}</button>`).join('')||'<span style="color:var(--muted)">No categories yet.</span>'}
+    </div>
+    <div class="table-wrap">
+      <div class="t-head lb-head"><div>#</div><div>Runner</div><div>Time</div><div>Date</div></div>
+      <div id="game-lb"></div>
+    </div>
+    <div style="margin-top:16px"><button class="btn btn-sm" onclick="showView('home')">← Back</button></div>`;
+  if (cats && cats.length > 0) { currentCatId = cats[0].id; loadLeaderboard(gameId, cats[0].id); }
+}
+
+async function selectCat(el, catId) {
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  currentCatId = catId;
+  loadLeaderboard(currentGameId, catId);
+}
+
+async function loadLeaderboard(gameId, catId) {
+  const lb = document.getElementById('game-lb');
+  lb.innerHTML = '<div class="t-empty"><div class="spinner" style="margin-bottom:8px"></div></div>';
+  const { data: runs } = await sb.from('runs').select('*, profiles(username)')
+    .eq('game_id',gameId).eq('category_id',catId).eq('status','verified')
+    .order('time_ms',{ascending:true}).limit(50);
+  if (!runs || runs.length === 0) { lb.innerHTML = '<div class="t-empty">No verified runs in this category yet.</div>'; return; }
+  lb.innerHTML = runs.map((r,i) => {
+    const medals = ['🥇','🥈','🥉'];
+    const rd = i<3?medals[i]:`${i+1}`;
+    const rc = i===0?'p1':i===1?'p2':i===2?'p3':'';
+    return `<div class="t-row lb-row" onclick="showRunPage('${r.id}')">
+      <div class="rank ${rc}">${rd}</div>
+      <div class="runner-cell">
+        <div class="avatar">${(r.profiles?.username||'?')[0].toUpperCase()}</div>
+        <div class="runner-name">${escHtml(r.profiles?.username||'Unknown')}</div>
+      </div>
+      <div class="run-time">${formatTime(r.time_ms)}</div>
+      <div style="font-size:12px;color:var(--muted)">${new Date(r.submitted_at).toLocaleDateString()}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── RUN PAGE ──
+async function showRunPage(runId) {
+  showView('run');
+  const content = document.getElementById('run-page-content');
+  content.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  const { data: run } = await sb.from('runs')
+    .select('*, profiles(username), games(id, name, thumbnail_url), categories(name)')
+    .eq('id', runId).single();
+  if (!run) { content.innerHTML = '<div class="loading-state">Run not found.</div>'; return; }
+
+  const ytId = extractYtId(run.youtube_url);
+  const embedHtml = ytId
+    ? `<iframe src="https://www.youtube.com/embed/${ytId}" allowfullscreen title="Run proof video"></iframe>`
+    : `<div class="yt-no-video">No video attached to this run.</div>`;
+
+  const statusBadge = run.status === 'verified'
+    ? '<span class="badge badge-v">✓ Verified</span>'
+    : run.status === 'pending'
+    ? '<span class="badge badge-p">⏳ Pending</span>'
+    : '<span class="badge badge-r">✗ Rejected</span>';
+
+  content.innerHTML = `
+    <div style="margin-bottom:20px;display:flex;align-items:center;gap:10px">
+      <button class="btn btn-sm" onclick="showGamePage('${run.games?.id}')">← ${escHtml(run.games?.name||'Game')}</button>
+      ${statusBadge}
+    </div>
+    <div class="run-page-layout">
+      <div>
+        <div class="run-info-card">
+          <h1>${escHtml(run.profiles?.username||'Unknown')} — ${escHtml(run.categories?.name||'?')}</h1>
+          <div class="run-sub">${escHtml(run.games?.name||'')} · Submitted ${new Date(run.submitted_at).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}</div>
+          <div class="run-stat-grid">
+            <div class="run-stat"><div class="rs-label">Final Time</div><div class="rs-val">${formatTime(run.time_ms)}</div></div>
+            <div class="run-stat"><div class="rs-label">Category</div><div class="rs-val normal">${escHtml(run.categories?.name||'?')}</div></div>
+            <div class="run-stat"><div class="rs-label">Runner</div><div class="rs-val normal">${escHtml(run.profiles?.username||'?')}</div></div>
+            <div class="run-stat"><div class="rs-label">Status</div><div class="rs-val normal">${run.status}</div></div>
+          </div>
+          ${run.notes ? `<div class="run-notes">"${escHtml(run.notes)}"</div>` : ''}
+          ${run.youtube_url ? `<a href="${run.youtube_url}" target="_blank" rel="noopener" class="btn btn-sm" style="display:inline-flex;align-items:center;gap:6px;border-color:#3d1414;color:var(--red)">▶ Open on YouTube</a>` : ''}
+        </div>
+      </div>
+      <div>
+        <div class="yt-embed-card">
+          <div class="yt-label"><div class="yt-label-dot"></div>Run Proof</div>
+          ${embedHtml}
+        </div>
+      </div>
+    </div>`;
+}
+
+function extractYtId(url) {
+  if (!url) return null;
+  const m = url.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+// ── SUBMIT ──
+async function loadSubmitForm() {
+  const { data: games } = await sb.from('games').select('id,name').order('name');
+  const sel = document.getElementById('f-game');
+  sel.innerHTML = '<option value="">Select a game…</option>' + (games||[]).map(g=>`<option value="${g.id}">${escHtml(g.name)}</option>`).join('');
+  document.getElementById('f-cat').innerHTML = '<option value="">Select category…</option>';
+}
+async function loadCatsForSubmit() {
+  const gameId = document.getElementById('f-game').value;
+  const sel = document.getElementById('f-cat');
+  if (!gameId) { sel.innerHTML = '<option value="">Select category…</option>'; return; }
+  const { data: cats } = await sb.from('categories').select('*').eq('game_id',gameId).order('name');
+  sel.innerHTML = '<option value="">Select category…</option>' + (cats||[]).map(c=>`<option value="${c.id}">${escHtml(c.name)}</option>`).join('');
+}
+function previewYT(val) {
+  const prev = document.getElementById('yt-prev');
+  const isYT = val.includes('youtube.com') || val.includes('youtu.be');
+  prev.classList.toggle('show', isYT);
+  if (isYT) {
+    const id = extractYtId(val);
+    document.getElementById('yt-prev-txt').textContent = id ? `Video ID: ${id}` : 'YouTube link detected';
+  }
+}
+async function submitRun() {
+  if (!currentUser) { openAuth('signin'); return; }
+  const gameId = document.getElementById('f-game').value;
+  const catId = document.getElementById('f-cat').value;
+  const yt = document.getElementById('f-yt').value.trim();
+  const notes = document.getElementById('f-notes').value.trim();
+  const h = parseInt(document.getElementById('t-h').value)||0;
+  const m = parseInt(document.getElementById('t-m').value)||0;
+  const s = parseFloat(document.getElementById('t-s').value)||0;
+  const timeMs = Math.round((h*3600+m*60+s)*1000);
+  if (!gameId) { toast('Please select a game.','error'); return; }
+  if (!catId) { toast('Please select a category.','error'); return; }
+  if (timeMs === 0) { toast('Please enter your run time.','error'); return; }
+  if (!yt || (!yt.includes('youtube.com') && !yt.includes('youtu.be'))) { toast('A valid YouTube link is required.','error'); return; }
+  const { error } = await sb.from('runs').insert({ user_id:currentUser.id, game_id:gameId, category_id:catId, time_ms:timeMs, youtube_url:yt, notes:notes||null, status:'pending' });
+  if (error) { toast('Error: '+error.message,'error'); return; }
+  document.getElementById('submit-form-inner').style.display = 'none';
+  document.getElementById('submit-success').classList.add('show');
+  toast('Run submitted for review!','success');
+}
+function resetSubmit() {
+  document.getElementById('submit-form-inner').style.display = 'block';
+  document.getElementById('submit-success').classList.remove('show');
+  ['f-game','f-yt','f-notes','t-h','t-m','t-s'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('f-cat').innerHTML = '<option value="">Select category…</option>';
+  document.getElementById('yt-prev').classList.remove('show');
+}
+
+// ── MOD ──
+function isMod() { return currentProfile?.role === 'mod' || currentProfile?.role === 'admin'; }
+function switchModTab(tab, el) {
+  document.querySelectorAll('.mod-tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.mod-section').forEach(s=>s.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('mod-'+tab).classList.add('active');
+  if (tab==='games') loadModGames();
+  if (tab==='announcements') loadModAnnouncements();
+}
+async function loadMod() {
+  if (!isMod()) { showView('home'); return; }
+  loadPendingRuns();
+}
+async function loadPendingRuns() {
+  const list = document.getElementById('mod-runs-list');
+  list.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  const { data: runs } = await sb.from('runs').select('*, profiles(username), games(name), categories(name)')
+    .eq('status','pending').order('submitted_at',{ascending:true});
+  document.getElementById('pending-count').textContent = runs?.length ? `(${runs.length})` : '';
+  if (!runs || runs.length === 0) { list.innerHTML = '<div class="mod-empty">No pending runs. 🎉</div>'; return; }
+  list.innerHTML = `<div class="mod-card">${runs.map(r=>`
+    <div class="mod-run-item" id="mri-${r.id}">
+      <div>
+        <h4>${escHtml(r.profiles?.username||'?')} — ${escHtml(r.games?.name||'?')} / ${escHtml(r.categories?.name||'?')}</h4>
+        <p>Time: <span class="mono" style="color:var(--accent)">${formatTime(r.time_ms)}</span>
+          ${r.youtube_url?`&nbsp;·&nbsp; <a href="${r.youtube_url}" target="_blank" class="yt-btn">▶ Watch Proof</a>`:''}
+        </p>
+        ${r.notes?`<p style="margin-top:4px">"${escHtml(r.notes)}"</p>`:''}
+        <p style="margin-top:4px;color:var(--muted);font-size:11px">${new Date(r.submitted_at).toLocaleString()}</p>
+      </div>
+      <div class="mod-actions">
+        <button class="btn btn-success btn-sm" onclick="moderateRun('${r.id}','verified')">Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="moderateRun('${r.id}','rejected')">Reject</button>
+      </div>
+    </div>`).join('')}</div>`;
+}
+async function moderateRun(runId, status) {
+  const { error } = await sb.from('runs').update({ status }).eq('id', runId);
+  if (error) { toast('Error: '+error.message,'error'); return; }
+  const el = document.getElementById('mri-'+runId);
+  if (el) { el.querySelector('.mod-actions').innerHTML = status==='verified'?'<span style="color:var(--green);font-weight:700">✓ Approved</span>':'<span style="color:var(--red);font-weight:700">✗ Rejected</span>'; el.style.opacity='0.45'; }
+  toast(status==='verified'?'Run approved!':'Run rejected.', status==='verified'?'success':'error');
+  loadStats();
+}
+async function loadModGames() {
+  const list = document.getElementById('mod-games-list');
+  list.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  const { data: games } = await sb.from('games').select('*, categories(id,name)').order('name');
+  if (!games||games.length===0) { list.innerHTML = '<div class="mod-empty">No games yet.</div>'; return; }
+  list.innerHTML = `<div class="mod-card">${games.map(g=>`
+    <div class="mod-run-item">
+      <div style="display:flex;align-items:center;gap:12px">
+        ${g.thumbnail_url?`<img src="${g.thumbnail_url}" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">`:'<div style="width:48px;height:48px;background:var(--bg3);border-radius:6px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted)">No img</div>'}
+        <div><h4>${escHtml(g.name)}</h4><p>Categories: ${(g.categories||[]).map(c=>escHtml(c.name)).join(', ')||'None'}</p></div>
+      </div>
+      <div class="mod-actions"><button class="btn btn-danger btn-sm" onclick="deleteGame('${g.id}')">Delete</button></div>
+    </div>`).join('')}</div>`;
+}
+async function deleteGame(id) {
+  if (!confirm('Delete this game and all its runs/categories?')) return;
+  await sb.from('runs').delete().eq('game_id',id);
+  await sb.from('categories').delete().eq('game_id',id);
+  const { error } = await sb.from('games').delete().eq('id',id);
+  if (error) { toast('Error: '+error.message,'error'); return; }
+  toast('Game deleted.','success'); loadModGames(); loadHome();
+}
+function openAddGame() {
+  if (!isMod()) return;
+  ['ag-name','ag-desc','ag-cats'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('ag-thumb-preview').classList.remove('show');
+  document.getElementById('ag-thumb-input').value='';
+  document.getElementById('ag-thumb-placeholder').style.display='';
+  document.getElementById('game-overlay').classList.add('open');
+}
+function previewThumb(input) {
+  const file = input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const prev = document.getElementById('ag-thumb-preview');
+    prev.src = e.target.result; prev.classList.add('show');
+    document.getElementById('ag-thumb-placeholder').style.display='none';
+  };
+  reader.readAsDataURL(file);
+}
+async function addGame() {
+  const name = document.getElementById('ag-name').value.trim();
+  const desc = document.getElementById('ag-desc').value.trim();
+  const catsRaw = document.getElementById('ag-cats').value.trim();
+  const file = document.getElementById('ag-thumb-input').files[0];
+  if (!name) { toast('Game name is required.','error'); return; }
+  if (!catsRaw) { toast('At least one category is required.','error'); return; }
+  if (!file) { toast('A thumbnail image is required.','error'); return; }
+  const ext = file.name.split('.').pop();
+  const path = `games/${Date.now()}.${ext}`;
+  const { error: upErr } = await sb.storage.from('thumbnails').upload(path, file);
+  if (upErr) { toast('Upload failed: '+upErr.message,'error'); return; }
+  const { data: { publicUrl } } = sb.storage.from('thumbnails').getPublicUrl(path);
+  const { data: game, error: gErr } = await sb.from('games').insert({ name, description:desc||null, thumbnail_url:publicUrl }).select().single();
+  if (gErr) { toast('Error: '+gErr.message,'error'); return; }
+  const cats = catsRaw.split('\n').map(c=>c.trim()).filter(Boolean);
+  await sb.from('categories').insert(cats.map(n=>({ game_id:game.id, name:n })));
+  document.getElementById('game-overlay').classList.remove('open');
+  toast(`"${name}" added!`,'success'); loadGames(); loadStats(); loadModGames();
+}
+
+// ── ANNOUNCEMENTS ──
+function openAnnounceModal() {
+  ['an-title','an-msg'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('an-active').value='true';
+  document.getElementById('announce-overlay').classList.add('open');
+}
+async function postAnnouncement() {
+  const title = document.getElementById('an-title').value.trim();
+  const message = document.getElementById('an-msg').value.trim();
+  const active = document.getElementById('an-active').value === 'true';
+  if (!title||!message) { toast('Title and message are required.','error'); return; }
+  // Deactivate all existing before posting new active one
+  if (active) await sb.from('announcements').update({ active:false }).eq('active',true);
+  const { error } = await sb.from('announcements').insert({ title, message, active, created_by:currentUser.id });
+  if (error) { toast('Error: '+error.message,'error'); return; }
+  document.getElementById('announce-overlay').classList.remove('open');
+  toast('Announcement posted!','success');
+  loadAnnouncement();
+  loadModAnnouncements();
+}
+async function loadModAnnouncements() {
+  const list = document.getElementById('mod-announce-list');
+  list.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  const { data } = await sb.from('announcements').select('*').order('created_at',{ascending:false});
+  if (!data||data.length===0) { list.innerHTML='<div class="mod-empty">No announcements yet.</div>'; return; }
+  list.innerHTML = `<div class="mod-card">${data.map(a=>`
+    <div class="mod-run-item" id="ann-${a.id}">
+      <div>
+        <h4>${escHtml(a.title)}</h4>
+        <p style="margin-bottom:6px">${escHtml(a.message)}</p>
+        <p>${new Date(a.created_at).toLocaleString()}</p>
+      </div>
+      <div class="mod-actions">
+        ${a.active
+          ? `<button class="btn btn-sm" onclick="toggleAnnounce('${a.id}',false)">Deactivate</button>`
+          : `<button class="btn btn-success btn-sm" onclick="toggleAnnounce('${a.id}',true)">Activate</button>`}
+        <button class="btn btn-danger btn-sm" onclick="deleteAnnounce('${a.id}')">Delete</button>
+      </div>
+    </div>`).join('')}</div>`;
+}
+async function toggleAnnounce(id, active) {
+  if (active) await sb.from('announcements').update({active:false}).eq('active',true);
+  await sb.from('announcements').update({active}).eq('id',id);
+  toast(active?'Announcement activated!':'Announcement deactivated.','success');
+  loadModAnnouncements(); loadAnnouncement();
+}
+async function deleteAnnounce(id) {
+  if (!confirm('Delete this announcement?')) return;
+  await sb.from('announcements').delete().eq('id',id);
+  toast('Deleted.','success'); loadModAnnouncements(); loadAnnouncement();
+}
+
+// ── AUTH ──
+function openAuth(tab) { switchAuthTab(tab); document.getElementById('auth-overlay').classList.add('open'); }
+function switchAuthTab(tab) {
+  document.getElementById('auth-signin-form').style.display = tab==='signin'?'block':'none';
+  document.getElementById('auth-register-form').style.display = tab==='register'?'block':'none';
+  document.getElementById('at-signin').classList.toggle('active',tab==='signin');
+  document.getElementById('at-register').classList.toggle('active',tab==='register');
+}
+async function doSignIn() {
+  const email = document.getElementById('ai-email').value.trim();
+  const pw = document.getElementById('ai-pw').value;
+  if (!email||!pw) { toast('Please fill all fields.','error'); return; }
+  const { error } = await sb.auth.signInWithPassword({ email, password:pw });
+  if (error) { toast(error.message,'error'); return; }
+  document.getElementById('auth-overlay').classList.remove('open');
+  toast('Welcome back!','success');
+}
+async function doRegister() {
+  const username = document.getElementById('ar-name').value.trim();
+  const email = document.getElementById('ar-email').value.trim();
+  const pw = document.getElementById('ar-pw').value;
+  if (!username||!email||!pw) { toast('Please fill all fields.','error'); return; }
+  if (pw.length<6) { toast('Password must be at least 6 characters.','error'); return; }
+  const { data, error } = await sb.auth.signUp({ email, password:pw });
+  if (error) { toast(error.message,'error'); return; }
+  if (data.user) await sb.from('profiles').insert({ id:data.user.id, username, role:'user' });
+  document.getElementById('auth-overlay').classList.remove('open');
+  toast('Account created! Welcome to Records.','success');
+}
+async function doSignOut() { await sb.auth.signOut(); showView('home'); toast('Signed out.','success'); }
+
+// ── PROFILE ──
+async function showProfile() {
+  showView('profile');
+  const content = document.getElementById('profile-content');
+  content.innerHTML = '<div class="loading-state"><div class="spinner"></div></div>';
+  const { data: runs } = await sb.from('runs').select('*, games(name), categories(name)')
+    .eq('user_id',currentUser.id).order('submitted_at',{ascending:false});
+  const verified = runs?.filter(r=>r.status==='verified')||[];
+  const initials = (currentProfile?.username||'?').slice(0,2).toUpperCase();
+  content.innerHTML = `
+    <div class="profile-header">
+      <div class="avatar-lg">${initials}</div>
+      <div class="profile-meta">
+        <h1>${escHtml(currentProfile?.username||'Runner')}</h1>
+        <p>${currentUser.email}</p>
+        <div class="pstats">
+          <div class="pstat"><div class="n">${verified.length}</div><div class="l">Verified Runs</div></div>
+          <div class="pstat"><div class="n">${runs?.length||0}</div><div class="l">Total Submitted</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="sec-header"><h2>My Runs</h2></div>
+    <div class="table-wrap">
+      <div class="t-head" style="grid-template-columns:1fr 110px 90px 70px">
+        <div>Game / Category</div><div>Time</div><div>Status</div><div>Date</div>
+      </div>
+      ${!runs||runs.length===0?'<div class="t-empty">No runs submitted yet.</div>':
+        runs.map(r=>`<div class="t-row" style="grid-template-columns:1fr 110px 90px 70px" onclick="showRunPage('${r.id}')">
+          <div><div style="font-weight:600;font-size:13px">${escHtml(r.games?.name||'?')}</div><div style="font-size:11px;color:var(--muted)">${escHtml(r.categories?.name||'?')}</div></div>
+          <div class="run-time">${formatTime(r.time_ms)}</div>
+          <div><span class="badge ${r.status==='verified'?'badge-v':r.status==='pending'?'badge-p':'badge-r'}">${r.status}</span></div>
+          <div style="font-size:11px;color:var(--muted)">${new Date(r.submitted_at).toLocaleDateString()}</div>
+        </div>`).join('')}
+    </div>
+    <button class="btn btn-sm" onclick="showView('home')">← Back</button>`;
+}
+
+// ── UTILS ──
+function formatTime(ms) {
+  if (!ms && ms!==0) return '—';
+  const ts = ms/1000, h=Math.floor(ts/3600), m=Math.floor((ts%3600)/60), s=(ts%60).toFixed(3);
+  if (h>0) return `${h}:${String(m).padStart(2,'0')}:${s.padStart(6,'0')}`;
+  return `${String(m).padStart(2,'0')}:${s.padStart(6,'0')}`;
+}
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function toast(msg, type='success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = `toast ${type} show`;
+  clearTimeout(el._t); el._t = setTimeout(()=>el.classList.remove('show'),3000);
+}
+function closeOverlay(e, id) { if (e.target===document.getElementById(id)) document.getElementById(id).classList.remove('open'); }
+</script>
+</body>
+</html>
