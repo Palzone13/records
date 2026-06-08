@@ -450,7 +450,14 @@ window.addEventListener('DOMContentLoaded', async () => {
 
 async function handleSession(session) {
   currentUser = session.user;
-  const { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
+  let { data } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
+  // First sign-in after email confirmation — create profile now
+  if (!data) {
+    const username = localStorage.getItem('pending-username') || currentUser.email.split('@')[0];
+    localStorage.removeItem('pending-username');
+    const { data: newProfile } = await sb.from('profiles').insert({ id:currentUser.id, username, role:'user' }).select().single();
+    data = newProfile;
+  }
   currentProfile = data;
   updateNavForUser();
 }
@@ -895,7 +902,7 @@ async function doSignIn() {
   if (!email||!pw) { toast('Please fill all fields.','error'); return; }
   const { error } = await sb.auth.signInWithPassword({ email, password:pw });
   if (error) { toast(error.message,'error'); return; }
-  document.getElementById('auth-overlay').classList.remove('open');
+
   toast('Welcome back!','success');
 }
 async function doRegister() {
@@ -906,9 +913,9 @@ async function doRegister() {
   if (pw.length<6) { toast('Password must be at least 6 characters.','error'); return; }
   const { data, error } = await sb.auth.signUp({ email, password:pw });
   if (error) { toast(error.message,'error'); return; }
-  if (data.user) await sb.from('profiles').insert({ id:data.user.id, username, role:'user' });
-  document.getElementById('auth-overlay').classList.remove('open');
-  toast('Account created! Welcome to Records.','success');
+
+
+
 }
 async function doSignOut() { await sb.auth.signOut(); showView('home'); toast('Signed out.','success'); }
 
